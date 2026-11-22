@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo; and setup-node &ldquo;Dependencies lock file is not found&rdquo; — LockGate Guides</title>
+  <meta name="description" content="Why npm ci fails with EUSAGE &ldquo;can only install with an existing package-lock.json&rdquo; and actions/setup-node fails with &ldquo;Dependencies lock file is not found&rdquo;: real output from npm 8, 10, 11, and 12 and setup-node v7.1.0, the usual causes (.gitignore, .npmrc package-lock=false, subdirectories, .dockerignore), and the fixes." />
+  <meta name="author" content="Emilio Straubel" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo; and setup-node &ldquo;Dependencies lock file is not found&rdquo; — LockGate Guides" />
+  <meta property="og:description" content="Why npm ci fails with EUSAGE &ldquo;can only install with an existing package-lock.json&rdquo; and actions/setup-node fails with &ldquo;Dependencies lock file is not found&rdquo;: real output from npm 8, 10, 11, and 12 and setup-node v7.1.0, the usual causes (.gitignore, .npmrc package-lock=false, subdirectories, .dockerignore), and the fixes." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LockGate" />
+  <meta property="og:url" content="https://ess2292.github.io/lockgate/guides/npm-ci-missing-package-lock-json.html" />
+  <link rel="canonical" href="https://ess2292.github.io/lockgate/guides/npm-ci-missing-package-lock-json.html" />
+  <meta property="og:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <meta property="article:published_time" content="2026-11-22" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo; and setup-node &ldquo;Dependencies lock file is not found&rdquo; — LockGate Guides" />
+  <meta name="twitter:description" content="Why npm ci fails with EUSAGE &ldquo;can only install with an existing package-lock.json&rdquo; and actions/setup-node fails with &ldquo;Dependencies lock file is not found&rdquo;: real output from npm 8, 10, 11, and 12 and setup-node v7.1.0, the usual causes (.gitignore, .npmrc package-lock=false, subdirectories, .dockerignore), and the fixes." />
+  <meta name="twitter:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta name="twitter:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "npm ci without package-lock.json: \"can only install with an existing package-lock.json\" and setup-node \"Dependencies lock file is not found\"", "description": "Why npm ci fails with EUSAGE \"can only install with an existing package-lock.json\" and actions/setup-node fails with \"Dependencies lock file is not found\": real output from npm 8, 10, 11, and 12 and setup-node v7.1.0, the usual causes (.gitignore, .npmrc package-lock=false, subdirectories, .dockerignore), and the fixes.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-22", "dateModified": "2026-11-22", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/npm-ci-missing-package-lock-json.html", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">lg</span>
+        LockGate
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html#checks">What it checks</a></li>
+        <li><a href="../index.html#ci">CI</a></li>
+        <li><a href="../index.html#limits">Limits</a></li>
+        <li><a href="../index.html#pricing">Pricing</a></li>
+        <li><a href="index.html" aria-current="page">Guides</a></li>
+        <li><a href="../index.html#faq">FAQ</a></li>
+        <li><a href="https://github.com/ESS2292/lockgate-action">Lite Action</a></li>
+      </ul>
+    </nav>
+    <main id="main" class="article">
+      <p class="crumbs"><a href="../index.html">LockGate</a> / <a href="index.html">Guides</a></p>
+      <section>
+        <div class="eyebrow">Guide &middot; November 22, 2026</div>
+        <h1>npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo; and &ldquo;Dependencies lock file is not found&rdquo;</h1>
+        <p class="lead">Your CI job fails before a single package is installed. Either <code>npm ci</code> exits with <code>npm error code EUSAGE</code> and &ldquo;can only install with an existing package-lock.json&rdquo;, or <code>actions/setup-node</code> fails first with &ldquo;Dependencies lock file is not found&rdquo;. Both mean the same thing: the lockfile that exists on your laptop is not in the checkout CI is using.</p>
+        <p>Everything below was run on 22 November 2026 on Linux with Node.js 24.22.1 and npm 11.21.1, plus npm 12.2.3 (the current <code>latest</code> on npm), 10.9.0, and 8.19.4 for comparison. The setup-node messages come from running the <code>dist/setup/index.js</code> of <a href="https://github.com/actions/setup-node">actions/setup-node</a> v7.1.0 (its latest release) locally, with a stub cache service; the lockfile check fails before any network call. The test project was a <code>package.json</code> with one dependency, <code>"is-number": "^7.0.0"</code>.</p>
+        <h2>The exact npm ci error</h2>
+        <p>In a directory with <code>package.json</code> and no lockfile, <code>npm ci</code> on npm 11.21.1 exited 1. The first lines were:</p>
+        <pre><code>npm error code EUSAGE
+npm error
+npm error The `npm ci` command can only install with an existing package-lock.json or
+npm error npm-shrinkwrap.json with lockfileVersion &gt;= 1. Run an install with npm@5 or
+npm error later to generate a package-lock.json file, then try again.
+npm error
+npm error Clean install a project</code></pre>
+        <p>The rest of the output is the full <code>npm ci</code> usage text, which buries the one line that matters. npm 10.9.0 printed the same message. npm 8.19.4 printed it with the older <code>npm ERR!</code> prefix. npm 12.2.3 shortened it and no longer mentions shrinkwrap:</p>
+        <pre><code>npm error code EUSAGE
+npm error
+npm error The `npm ci` command can only install with an existing
+npm error package-lock.json with lockfileVersion &gt;= 1. Run an install with npm@5
+npm error or later to generate a package-lock.json file, then try again.</code></pre>
+        <p>This is documented behavior. The <a href="https://docs.npmjs.com/cli/v11/commands/npm-ci">npm ci docs</a> list it first among the differences from <code>npm install</code>: &ldquo;The project must have an existing <code>package-lock.json</code> or <code>npm-shrinkwrap.json</code>.&rdquo; They also say <code>npm ci</code> &ldquo;will never write to <code>package.json</code> or any of the package-locks: installs are essentially frozen.&rdquo; It will not create the missing file for you.</p>
+        <h2>The setup-node error: &ldquo;Dependencies lock file is not found&rdquo;</h2>
+        <p>If the workflow uses <code>actions/setup-node</code> with <code>cache: npm</code>, the job usually fails one step earlier. setup-node v7.1.0, run against the same directory with <code>cache: npm</code>, exited 1 with:</p>
+        <pre><code>::error::Dependencies lock file is not found in /workspace/lg-guide-2026-11-22/nolock. Supported file patterns: package-lock.json,npm-shrinkwrap.json,yarn.lock</code></pre>
+        <p>On a GitHub runner the path is your <code>$GITHUB_WORKSPACE</code>. Three details from the v7.1.0 source and README explain most of the confusing cases:</p>
+        <ul>
+          <li><strong>It only looks in the repository root.</strong> The README says the action &ldquo;defaults to search for the dependency file (<code>package-lock.json</code>, <code>npm-shrinkwrap.json</code> or <code>yarn.lock</code>) in the repository root&rdquo;. In the source, <code>findLockFile</code> reads only the top level of <code>GITHUB_WORKSPACE</code>. A test repo with its lockfile at <code>web/package-lock.json</code> and nothing at the root failed with the same error.</li>
+          <li><strong>You may not have asked for caching.</strong> When <code>cache</code> is not set, v7.1.0 still turns caching on if <code>package.json</code> has a top-level <code>packageManager</code> (or <code>devEngines.packageManager</code>) naming npm. With <code>"packageManager": "npm@11.21.1"</code>, no <code>cache</code> input, and no lockfile, it printed <code>Detected npm as the package manager from package.json's packageManager field. Auto caching has been enabled for npm. If you want to disable it, set package-manager-cache input to false</code> and then failed with the same lock file error.</li>
+          <li><strong>For npm, a root <code>yarn.lock</code> counts.</strong> The npm entry in the source lists <code>package-lock.json</code>, <code>npm-shrinkwrap.json</code>, and <code>yarn.lock</code>, which matches the error text above. So this check can pass on a repo that <code>npm ci</code> will still reject.</li>
+        </ul>
+        <p>Fixes, each run against the same v7.1.0 code:</p>
+        <pre><code>- uses: actions/setup-node@v7
+  with:
+    node-version: 24
+    cache: npm
+    cache-dependency-path: web/package-lock.json   # lockfile not at the root</code></pre>
+        <p>With <code>cache-dependency-path: web/package-lock.json</code>, the lock file check passed and the action went on to the cache restore. (Locally that restore failed only because the cache service was a stub; it logged a warning and the step exited 0.) For the packageManager case, <code>package-manager-cache: false</code> made the step exit 0 with no lockfile. That only hides the setup-node error: the next <code>npm ci</code> still fails, because the lockfile is still missing.</p>
+        <h2>Why the lockfile is not in the checkout</h2>
+        <p>The <a href="https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json">package-lock.json docs</a> say the file &ldquo;is intended to be committed into source repositories&rdquo;, so that &ldquo;teammates, deployments, and continuous integration are guaranteed to install exactly the same dependencies.&rdquo; When it is missing in CI, it is usually one of these:</p>
+        <ul>
+          <li><strong>It was never committed.</strong> <code>git ls-files package-lock.json</code> prints nothing.</li>
+          <li><strong>It is in <code>.gitignore</code>.</strong> In a test repo with <code>package-lock.json</code> in <code>.gitignore</code>, <code>npm install</code> wrote the lockfile locally, <code>git check-ignore -v package-lock.json</code> printed <code>.gitignore:2:package-lock.json</code>, the commit contained only <code>.gitignore</code> and <code>package.json</code>, and <code>npm ci</code> in a fresh clone failed with the EUSAGE error above. Everything works on the machine that has the ignored file.</li>
+          <li><strong><code>.npmrc</code> sets <code>package-lock=false</code>.</strong> With that line in the project <code>.npmrc</code>, <code>npm install</code> on npm 11.21.1 installed the dependency, exited 0, and wrote no <code>package-lock.json</code>. <code>npm ci</code> then failed with the same error.</li>
+          <li><strong>It is not at the path CI uses.</strong> The lockfile lives in a subdirectory, and either setup-node looks at the root (above) or the <code>npm ci</code> step runs in a directory without one.</li>
+          <li><strong>It is excluded from the Docker build context.</strong> If <code>.dockerignore</code> lists <code>package-lock.json</code>, a <code>COPY package*.json ./</code> copies only <code>package.json</code>, and <code>RUN npm ci</code> inside the image has no lockfile.</li>
+        </ul>
+        <p>The fix is the same in each case: run <code>npm install</code> once on a developer machine, remove whatever keeps the file out (the <code>.gitignore</code> line, the <code>.npmrc</code> setting, the <code>.dockerignore</code> line), and commit <code>package-lock.json</code> next to the <code>package.json</code> that CI installs.</p>
+        <h2>Don't &ldquo;fix&rdquo; it by switching CI to npm install</h2>
+        <p>The quick workaround is to replace <code>npm ci</code> with <code>npm install</code>. In the fresh clone without a lockfile, <code>npm install</code> printed <code>added 1 package, and audited 2 packages in 317ms</code>, created a new <code>package-lock.json</code>, and exited 0. The job goes green, but every run now resolves the tree from whatever the registry serves that day and writes a lockfile that nobody reviews or commits. That is the opposite of a frozen install. Keep <code>npm ci</code> and commit the lockfile.</p>
+        <h2>Dockerfile: keep the lockfile in the build context</h2>
+        <pre><code>FROM node:24-slim
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+CMD ["node", "index.js"]</code></pre>
+        <p><code>package*.json</code> copies both files only if <code>package-lock.json</code> is committed and not listed in <code>.dockerignore</code>. If you prefer to be explicit, <code>COPY package.json package-lock.json ./</code> makes the build fail at the <code>COPY</code> instead of inside <code>npm ci</code>. For more on install order in images, see <a href="docker-copy-package-lock-npm-ci.html">Copy the lockfile and run npm ci in Docker</a>.</p>
+        <h2>How LockGate catches this</h2>
+        <p>We ran LockGate 0.2.1 (85 of 85 tests passing on 22 November 2026) on a sample repo with the <code>package.json</code> above, a GitHub Actions workflow using <code>actions/setup-node@v7</code> with <code>cache: npm</code> and <code>run: npm ci</code>, and the Dockerfile above. With no lockfile in the repo, the full CLI exited 1 with:</p>
+        <pre><code>LockGate checked 1 package.json file and 0 lockfiles.
+
+Errors (1):
+  [missing-lockfile] package.json has dependencies but no package-lock.json, yarn.lock, pnpm-lock.yaml, or bun.lock in this directory or above.</code></pre>
+        <p>With a lockfile on disk but <code>package-lock.json</code> listed in <code>.dockerignore</code>, it exited 1 with:</p>
+        <pre><code>Errors (1):
+  [lockfile-dockerignored] .dockerignore ignores package-lock.json, so a `COPY package*.json` or `COPY . .` will not put the lockfile in the image.</code></pre>
+        <p>With <code>package-lock.json</code> listed in <code>.gitignore</code> and <code>--lockfile-policy app</code>, it exited 1 with:</p>
+        <pre><code>Errors (1):
+  [lockfile-ignored] package-lock.json is ignored by .gitignore, so it will not be committed and CI cannot freeze the install.</code></pre>
+        <p>With the lockfile present, not ignored, and the <code>.dockerignore</code> line removed, it printed <code>OK — lockfiles and install commands look frozen.</code> and exited 0.</p>
+        <p>Limits, stated plainly:</p>
+        <ul>
+          <li><strong>A gitignored lockfile is a warning by default, not a failure.</strong> LockGate's default <code>--lockfile-policy auto</code> treats a gitignored lockfile as an intentional library policy. On the <code>.gitignore</code> sample it printed a <code>[lockfile-ignored]</code> warning and exited 0, and in a fresh checkout without the file it printed a <code>[missing-lockfile]</code> warning and exited 0, even though the workflow's <code>npm ci</code> would fail. Apps should run with <code>--lockfile-policy app</code>, which made both cases errors.</li>
+          <li><strong>It does not read <code>.npmrc</code>.</strong> With <code>package-lock=false</code> in <code>.npmrc</code> and a lockfile present, it reported OK. It catches the result (no lockfile) only once the file is actually missing from the repo.</li>
+          <li><strong>It does not check setup-node inputs.</strong> A repo with its only lockfile at <code>web/package-lock.json</code>, <code>cache: npm</code>, and no <code>cache-dependency-path</code> got <code>OK</code> from LockGate, while setup-node v7.1.0 failed on it. It also does not know about setup-node's automatic caching from <code>packageManager</code>.</li>
+          <li><strong>It does not run npm or check the npm version,</strong> and workflow and Dockerfile parsing is best-effort, not a full YAML or Dockerfile parser.</li>
+        </ul>
+        <p>The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite Action</a> includes the missing-lockfile check: on the no-lockfile sample it reported the same <code>[missing-lockfile]</code> error and exited 1, and it accepts the same <code>lockfile-policy</code> input. It does not include the <code>.dockerignore</code> check; on the <code>.dockerignore</code> sample it reported OK, because Dockerfile checks are in the full CLI. Checkout is not live.</p>
+      </section>
+      <section class="cta-box" aria-label="LockGate">
+        <h2>Want the check in CI?</h2>
+        <p>The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite GitHub Action</a> checks mixed or missing lockfiles and unfrozen CI installs. The full <strong>LockGate CLI</strong> also compares manifests to npm, Yarn, pnpm, and bun lockfiles and reads Dockerfiles, with a JSON report, locally or in any CI. Checkout is not live.</p>
+        <p><strong>$19 one-time</strong> &middot; Node 18+ &middot; zero runtime dependencies &middot; MIT source included. Checkout is not live.</p>
+        <p><a class="cta-link" href="../index.html#pricing">See LockGate &rarr;</a></p>
+      </section>
+      <section>
+        <h2>Related guides</h2>
+        <ul>
+          <li><a href="npm-ci-lockfile-out-of-sync.html">Why npm ci fails when the lockfile is out of sync</a></li>
+          <li><a href="docker-copy-package-lock-npm-ci.html">Copy the lockfile and run npm ci in Docker</a></li>
+          <li><a href="pnpm-lock-and-package-lock-both-committed.html">Don't commit pnpm-lock.yaml and package-lock.json together</a></li>
+          <li><a href="bun-install-frozen-lockfile-ci.html">bun install --frozen-lockfile in CI: &ldquo;lockfile had changes, but lockfile is frozen&rdquo;</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <nav class="family-nav" aria-label="Other tools in this family">
+        <span class="family-label">Also:</span>
+          <a href="https://ess2292.github.io/envgate/">EnvGate</a>
+          <a href="https://ess2292.github.io/runtimegate/">RuntimeGate</a>
+          <a href="https://ess2292.github.io/lockgate/" aria-current="page">LockGate</a>
+          <a href="https://ess2292.github.io/servicegate/">ServiceGate</a>
+      </nav>
+<div class="footer-row">
+        <div>LockGate 0.2.1 by Emilio Straubel · pre-launch pages, not indexed</div>
+        <div class="footer-links">
+          <a href="../index.html">Home</a>
+          <a href="index.html" aria-current="page">Guides</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../terms.html">Terms</a>
+          <a href="https://github.com/ESS2292/lockgate-action">Lite Action</a>
+          <a href="https://github.com/ESS2292/lockgate-action/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
