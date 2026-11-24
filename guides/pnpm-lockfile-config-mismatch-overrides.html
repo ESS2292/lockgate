@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: &ldquo;The current &quot;overrides&quot; configuration doesn't match the value found in the lockfile&rdquo; — LockGate Guides</title>
+  <meta name="description" content="Why pnpm fails in CI with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH (overrides, patchedDependencies, packageExtensions, autoInstallPeers), the exact output from pnpm 12, 11, 10, and 9, how pnpm 11+ ignoring the package.json pnpm field causes it, and how to fix it." />
+  <meta name="author" content="Emilio Straubel" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: &ldquo;The current &quot;overrides&quot; configuration doesn't match the value found in the lockfile&rdquo; — LockGate Guides" />
+  <meta property="og:description" content="Why pnpm fails in CI with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH (overrides, patchedDependencies, packageExtensions, autoInstallPeers), the exact output from pnpm 12, 11, 10, and 9, how pnpm 11+ ignoring the package.json pnpm field causes it, and how to fix it." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LockGate" />
+  <meta property="og:url" content="https://ess2292.github.io/lockgate/guides/pnpm-lockfile-config-mismatch-overrides.html" />
+  <link rel="canonical" href="https://ess2292.github.io/lockgate/guides/pnpm-lockfile-config-mismatch-overrides.html" />
+  <meta property="og:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <meta property="article:published_time" content="2026-11-24" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: &ldquo;The current &quot;overrides&quot; configuration doesn't match the value found in the lockfile&rdquo; — LockGate Guides" />
+  <meta name="twitter:description" content="Why pnpm fails in CI with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH (overrides, patchedDependencies, packageExtensions, autoInstallPeers), the exact output from pnpm 12, 11, 10, and 9, how pnpm 11+ ignoring the package.json pnpm field causes it, and how to fix it." />
+  <meta name="twitter:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta name="twitter:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: The current overrides configuration doesn't match the value found in the lockfile", "description": "Why pnpm fails in CI with ERR_PNPM_LOCKFILE_CONFIG_MISMATCH (overrides, patchedDependencies, packageExtensions, autoInstallPeers), the exact output from pnpm 12, 11, 10, and 9, how pnpm 11+ ignoring the package.json pnpm field causes it, and how to fix it.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-24", "dateModified": "2026-11-24", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/pnpm-lockfile-config-mismatch-overrides.html", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">lg</span>
+        LockGate
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html#checks">What it checks</a></li>
+        <li><a href="../index.html#ci">CI</a></li>
+        <li><a href="../index.html#limits">Limits</a></li>
+        <li><a href="../index.html#pricing">Pricing</a></li>
+        <li><a href="index.html" aria-current="page">Guides</a></li>
+        <li><a href="../index.html#faq">FAQ</a></li>
+        <li><a href="https://github.com/ESS2292/lockgate-action">Lite Action</a></li>
+      </ul>
+    </nav>
+    <main id="main" class="article">
+      <p class="crumbs"><a href="../index.html">LockGate</a> / <a href="index.html">Guides</a></p>
+      <section>
+        <div class="eyebrow">Guide &middot; November 24, 2026</div>
+        <h1>ERR_PNPM_LOCKFILE_CONFIG_MISMATCH: &ldquo;The current &quot;overrides&quot; configuration doesn't match the value found in the lockfile&rdquo;</h1>
+        <p class="lead"><code>pnpm install</code> works on your machine, then CI fails with <code>ERR_PNPM_LOCKFILE_CONFIG_MISMATCH</code>. Unlike <code>ERR_PNPM_OUTDATED_LOCKFILE</code>, nothing in your dependency list is stale. pnpm records some settings in <code>pnpm-lock.yaml</code>, such as <code>overrides</code>, <code>patchedDependencies</code>, <code>packageExtensions</code>, and <code>autoInstallPeers</code>. A frozen install refuses to run when the settings CI reads differ from the ones the lockfile was written with.</p>
+        <p>Everything below was run on 24 November 2026 on Linux with Node.js 24.22.1 and four pnpm releases installed from npm: 12.23.0 (the current <code>latest</code>), 11.29.0, 10.34.9, and 9.15.9. The test project was a <code>package.json</code> with one dependency, <code>"debug": "^4.3.4"</code>, which resolved to debug 4.4.3 and its dependency ms 2.1.3. We used an override that pins <code>ms</code> to 2.1.2. Every failing run used <code>CI=true</code>, as on GitHub Actions.</p>
+        <h2>The exact error</h2>
+        <p>We generated a lockfile, then added an override without updating the lockfile:</p>
+        <pre><code># pnpm-workspace.yaml
+overrides:
+  ms: 2.1.2</code></pre>
+        <p>pnpm 10.34.9 exited 1. A bare <code>pnpm install</code> with <code>CI=true</code> failed the same way as <code>pnpm install --frozen-lockfile</code>:</p>
+        <pre><code> ERR_PNPM_LOCKFILE_CONFIG_MISMATCH  Cannot proceed with the frozen installation. The current "overrides" configuration doesn't match the value found in the lockfile
+
+Update your lockfile using "pnpm install --no-frozen-lockfile"</code></pre>
+        <p>pnpm 11.29.0 printed the same text with the code in brackets: <code>[ERR_PNPM_LOCKFILE_CONFIG_MISMATCH] Cannot proceed with the frozen installation. ...</code>. pnpm 12.23.0 uses a different layout:</p>
+        <pre><code>Error: ERR_PNPM_LOCKFILE_CONFIG_MISMATCH
+
+  &times; installing dependencies
+  &#9584;&#9472;&#9654; Cannot proceed with the frozen installation. The current "overrides" configuration doesn't match the value found in the lockfile
+  help: Update your lockfile using "pnpm install --no-frozen-lockfile"</code></pre>
+        <p>The quoted name changes with the setting that differs. With one change at a time against a fresh lockfile, we got these on both pnpm 10.34.9 and 12.23.0:</p>
+        <ul>
+          <li><code>"overrides"</code>: an <code>overrides</code> entry was added, removed, or changed.</li>
+          <li><code>"patchedDependencies"</code>: a <code>patchedDependencies</code> entry (from <code>pnpm patch</code>) was added.</li>
+          <li><code>"packageExtensionsChecksum"</code>: a <code>packageExtensions</code> block was added.</li>
+          <li><code>"settings.autoInstallPeers"</code>: <code>autoInstallPeers: false</code> was set. The lockfile header records <code>autoInstallPeers: true</code> by default.</li>
+        </ul>
+        <p>On pnpm 10.34.9, adding a <code>.pnpmfile.cjs</code> also failed, with <code>"pnpmfileChecksum"</code>. pnpm 12.23.0 did not fail when we added the same file. We did not dig into why.</p>
+        <h2>Cause 1: the setting changed and the lockfile was not regenerated</h2>
+        <p>This is the simple case. Someone edits <code>overrides</code> (or runs <code>pnpm patch-commit</code>) and commits the config file without the updated <code>pnpm-lock.yaml</code>. Or the lockfile change was lost when a merge conflict was resolved. To fix it, run a normal install with the same pnpm version CI uses and commit the lockfile. On pnpm 10.34.9, <code>pnpm install --no-frozen-lockfile</code> exited 0 and changed the lockfile like this:</p>
+        <pre><code>@@ -4,6 +4,9 @@
+   autoInstallPeers: true
+   excludeLinksFromLockfile: false
+ 
++overrides:
++  ms: 2.1.2
++
+ importers:
+@@ -23,13 +26,13 @@
+-  ms@2.1.3:
++  ms@2.1.2:
+ ...
+   debug@4.4.3:
+     dependencies:
+-      ms: 2.1.3
++      ms: 2.1.2</code></pre>
+        <p>After that, <code>pnpm install --frozen-lockfile</code> exited 0 and <code>node_modules/.pnpm</code> contained <code>ms@2.1.2</code>. Commit the config file and the lockfile together.</p>
+        <h2>Cause 2: CI runs a different pnpm major than you do</h2>
+        <p>This one is harder to see, because both files are committed and nothing looks wrong. pnpm 11 and 12 stopped reading the <code>"pnpm"</code> field in <code>package.json</code>. With <code>"pnpm": { "overrides": { "ms": "2.1.2" } }</code> in <code>package.json</code>, both printed this and went on without the override:</p>
+        <pre><code>[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides". See https://pnpm.io/settings for the new home of each setting.</code></pre>
+        <p>A frozen install on pnpm 12.23.0 with that <code>package.json</code> and a lockfile written by pnpm 12.23.0 exited 0 with ms 2.1.3 installed. That is only a warning in the log, even though the override you asked for was not applied. Mixing versions turns it into the config mismatch error:</p>
+        <ul>
+          <li><strong>Lockfile written by pnpm 12.23.0, CI on pnpm 10.34.9:</strong> pnpm 10 reads <code>pnpm.overrides</code> from <code>package.json</code>, the lockfile has no <code>overrides</code> section, and it failed with the <code>"overrides"</code> mismatch.</li>
+          <li><strong>Lockfile written by pnpm 10.34.9, CI on pnpm 12.23.0 or 11.29.0:</strong> the lockfile has <code>overrides: ms: 2.1.2</code>, the newer pnpm ignores the <code>package.json</code> field, and both failed with the same mismatch after the warning above.</li>
+          <li><strong>pnpm 9 and <code>pnpm-workspace.yaml</code>:</strong> pnpm 9.15.9 did not read <code>overrides</code> from <code>pnpm-workspace.yaml</code>. With a <code>packages</code> field present, a lockfile it wrote had no <code>overrides</code> section and still locked ms 2.1.3. Against a lockfile written by pnpm 12, it failed with the <code>"overrides"</code> mismatch. Without a <code>packages</code> field, it stopped earlier with <code>ERROR  packages field missing or empty</code>.</li>
+          <li><strong><code>.npmrc</code> settings:</strong> the <a href="https://pnpm.io/settings">pnpm settings page</a> says that only auth, registry, TLS, proxy, and <code>local-address</code> settings are read from <code>.npmrc</code>. With <code>auto-install-peers=false</code> in <code>.npmrc</code> after the lockfile was written, pnpm 10.34.9 failed with the <code>"settings.autoInstallPeers"</code> mismatch, and pnpm 12.23.0 installed with no error.</li>
+        </ul>
+        <p>The fix is to use one pnpm version everywhere and keep settings where that version reads them:</p>
+        <ol>
+          <li>Pin pnpm in <code>package.json</code>, for example <code>"packageManager": "pnpm@10.34.9"</code>. In our runs, with that field set, pnpm 12.23.0 and 11.29.0 both ran the install as 10.34.9 (<code>Done in 205ms using pnpm v10.34.9</code>) and the frozen install passed against a lockfile written by 10.34.9.</li>
+          <li>In CI, let <a href="https://github.com/pnpm/action-setup">pnpm/action-setup</a> read that field. Its README says <code>version</code> is optional when <code>package.json</code> declares pnpm in <code>packageManager</code>, and is otherwise required. Do not also hard-code a different <code>version:</code> in the workflow.</li>
+          <li>On pnpm 10 or newer, move <code>overrides</code>, <code>patchedDependencies</code>, and <code>packageExtensions</code> from <code>package.json</code> to <code>pnpm-workspace.yaml</code>. A lockfile written by pnpm 12.23.0 with <code>overrides</code> in <code>pnpm-workspace.yaml</code> passed a frozen install on 12.23.0, 11.29.0, and 10.34.9. Stay on the <code>package.json</code> field only if you still need pnpm 9.</li>
+          <li>Regenerate the lockfile once with the pinned version (<code>pnpm install</code>) and commit it together with the config change.</li>
+        </ol>
+        <h2>Don't &ldquo;fix&rdquo; it with --no-frozen-lockfile in CI</h2>
+        <p>The error message itself suggests <code>pnpm install --no-frozen-lockfile</code>. That is the right command on a developer machine, where you then commit the result. In CI, it rewrites the lockfile on every run. The job goes green, but it installs a tree nobody reviewed, and with a version mismatch it can quietly drop or apply an override depending on which pnpm the runner has. Keep the frozen install in CI and fix the lockfile or the version pin.</p>
+        <h2>How LockGate handles this (mostly it doesn't)</h2>
+        <p>We ran LockGate 0.2.1 (85 of 85 tests passing on 24 November 2026) on a sample repo with <code>"packageManager": "pnpm@10.34.9"</code>, the <code>overrides</code> block in <code>pnpm-workspace.yaml</code>, a lockfile without it, and a GitHub Actions workflow using <code>pnpm/action-setup@v4</code> and <code>run: pnpm install --frozen-lockfile</code>. pnpm 10.34.9 failed on that repo with the <code>"overrides"</code> mismatch. LockGate exited 0 with:</p>
+        <pre><code>LockGate checked 1 package.json file and 1 lockfile.
+OK — lockfiles and install commands look frozen.</code></pre>
+        <p>To be clear: <strong>LockGate does not detect ERR_PNPM_LOCKFILE_CONFIG_MISMATCH.</strong> Specifically:</p>
+        <ul>
+          <li><strong>It does not read <code>pnpm-workspace.yaml</code> settings.</strong> It does not compare <code>overrides</code>, <code>patchedDependencies</code>, <code>packageExtensions</code>, <code>autoInstallPeers</code>, or a pnpmfile against the lockfile's <code>settings</code>, <code>overrides</code>, or checksum fields.</li>
+          <li><strong>It does not compare pnpm versions.</strong> It does not check whether the <code>packageManager</code> version matches the version the lockfile was written with or the <code>version:</code> input in the workflow.</li>
+          <li><strong>It does not warn about the ignored <code>"pnpm"</code> field.</strong> On a repo with <code>"packageManager": "pnpm@12.23.0"</code>, <code>pnpm.overrides</code> in <code>package.json</code>, and a lockfile still locking ms 2.1.3, it reported <code>OK</code>, the same as pnpm 12 did.</li>
+          <li><strong>It does not run pnpm.</strong> Its pnpm check compares direct dependencies in <code>package.json</code> with the lockfile importers (lockfile v6 and v9). That catches the <code>ERR_PNPM_OUTDATED_LOCKFILE</code> case, not this one.</li>
+        </ul>
+        <p>Related checks it does run: with <code>"packageManager": "yarn@4.12.0"</code> on the same pnpm repo, it exited 1 with <code>[package-manager-mismatch] package.json sets packageManager to yarn, but the lockfile in scope is for pnpm.</code> With the workflow step changed to a bare <code>pnpm install</code>, it printed a <code>[implicit-frozen-ci]</code> warning (&ldquo;pnpm freezes by default when CI=true, but making the flag explicit is safer&rdquo;) and exited 0. The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite Action</a> v1 (03903bd), run locally on the same three repos, gave the same results: OK on the overrides mismatch, the same <code>[package-manager-mismatch]</code> error with exit 1, and the same warning. For this error, the guard is a pinned <code>packageManager</code> and a frozen pnpm install in CI. Checkout is not live.</p>
+      </section>
+      <section class="cta-box" aria-label="LockGate">
+        <h2>Want the check in CI?</h2>
+        <p>The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite GitHub Action</a> checks mixed or missing lockfiles and unfrozen CI installs. The full <strong>LockGate CLI</strong> also compares manifests to npm, Yarn, pnpm, and bun lockfiles and reads Dockerfiles, with a JSON report, locally or in any CI. Checkout is not live.</p>
+        <p><strong>$19 one-time</strong> &middot; Node 18+ &middot; zero runtime dependencies &middot; MIT source included. Checkout is not live.</p>
+        <p><a class="cta-link" href="../index.html#pricing">See LockGate &rarr;</a></p>
+      </section>
+      <section>
+        <h2>Related guides</h2>
+        <ul>
+          <li><a href="pnpm-frozen-lockfile-ci.html">pnpm install --frozen-lockfile in CI: ERR_PNPM_OUTDATED_LOCKFILE explained</a></li>
+          <li><a href="pnpm-lock-and-package-lock-both-committed.html">Don't commit pnpm-lock.yaml and package-lock.json together</a></li>
+          <li><a href="yarn-frozen-lockfile-immutable-ci.html">yarn install --frozen-lockfile vs yarn --immutable in CI</a></li>
+          <li><a href="npm-ci-lockfile-out-of-sync.html">Why npm ci fails when the lockfile is out of sync</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <nav class="family-nav" aria-label="Other tools in this family">
+        <span class="family-label">Also:</span>
+          <a href="https://ess2292.github.io/envgate/">EnvGate</a>
+          <a href="https://ess2292.github.io/runtimegate/">RuntimeGate</a>
+          <a href="https://ess2292.github.io/lockgate/" aria-current="page">LockGate</a>
+          <a href="https://ess2292.github.io/servicegate/">ServiceGate</a>
+      </nav>
+<div class="footer-row">
+        <div>LockGate 0.2.1 by Emilio Straubel · pre-launch pages, not indexed</div>
+        <div class="footer-links">
+          <a href="../index.html">Home</a>
+          <a href="index.html" aria-current="page">Guides</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../terms.html">Terms</a>
+          <a href="https://github.com/ESS2292/lockgate-action">Lite Action</a>
+          <a href="https://github.com/ESS2292/lockgate-action/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
