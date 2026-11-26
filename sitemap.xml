@@ -4,7 +4,7 @@
   <url><loc>https://ess2292.github.io/lockgate/</loc><lastmod>2026-11-10</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/privacy.html</loc><lastmod>2026-11-10</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/terms.html</loc><lastmod>2026-11-10</lastmod></url>
-  <url><loc>https://ess2292.github.io/lockgate/guides/</loc><lastmod>2026-11-24</lastmod></url>
+  <url><loc>https://ess2292.github.io/lockgate/guides/</loc><lastmod>2026-11-26</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/guides/npm-ci-lockfile-out-of-sync.html</loc><lastmod>2026-11-10</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/guides/pnpm-lock-and-package-lock-both-committed.html</loc><lastmod>2026-11-10</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/guides/docker-copy-package-lock-npm-ci.html</loc><lastmod>2026-11-10</lastmod></url>
@@ -13,4 +13,5 @@
   <url><loc>https://ess2292.github.io/lockgate/guides/bun-install-frozen-lockfile-ci.html</loc><lastmod>2026-11-20</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/guides/npm-ci-missing-package-lock-json.html</loc><lastmod>2026-11-22</lastmod></url>
   <url><loc>https://ess2292.github.io/lockgate/guides/pnpm-lockfile-config-mismatch-overrides.html</loc><lastmod>2026-11-24</lastmod></url>
+  <url><loc>https://ess2292.github.io/lockgate/guides/npm-ci-cannot-find-module-rollup-linux-x64-gnu.html</loc><lastmod>2026-11-26</lastmod></url>
 </urlset>

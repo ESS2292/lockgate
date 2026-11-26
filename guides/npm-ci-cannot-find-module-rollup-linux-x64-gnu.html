@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug — LockGate Guides</title>
+  <meta name="description" content="Why npm ci passes but Rollup or Vite fails with &ldquo;Cannot find module @rollup/rollup-linux-x64-gnu&rdquo; in CI or Docker, which npm versions write the broken package-lock.json and which reject it, the exact output, how to repair the lockfile, and a check that catches it." />
+  <meta name="author" content="Emilio Straubel" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug — LockGate Guides" />
+  <meta property="og:description" content="Why npm ci passes but Rollup or Vite fails with &ldquo;Cannot find module @rollup/rollup-linux-x64-gnu&rdquo; in CI or Docker, which npm versions write the broken package-lock.json and which reject it, the exact output, how to repair the lockfile, and a check that catches it." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LockGate" />
+  <meta property="og:url" content="https://ess2292.github.io/lockgate/guides/npm-ci-cannot-find-module-rollup-linux-x64-gnu.html" />
+  <link rel="canonical" href="https://ess2292.github.io/lockgate/guides/npm-ci-cannot-find-module-rollup-linux-x64-gnu.html" />
+  <meta property="og:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <meta property="article:published_time" content="2026-11-26" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug — LockGate Guides" />
+  <meta name="twitter:description" content="Why npm ci passes but Rollup or Vite fails with &ldquo;Cannot find module @rollup/rollup-linux-x64-gnu&rdquo; in CI or Docker, which npm versions write the broken package-lock.json and which reject it, the exact output, how to repair the lockfile, and a check that catches it." />
+  <meta name="twitter:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta name="twitter:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug", "description": "Why npm ci passes but Rollup or Vite fails with Cannot find module @rollup/rollup-linux-x64-gnu in CI or Docker, which npm versions write the broken package-lock.json and which reject it, the exact output, how to repair the lockfile, and a check that catches it.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-26", "dateModified": "2026-11-26", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/npm-ci-cannot-find-module-rollup-linux-x64-gnu.html", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">lg</span>
+        LockGate
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html#checks">What it checks</a></li>
+        <li><a href="../index.html#ci">CI</a></li>
+        <li><a href="../index.html#limits">Limits</a></li>
+        <li><a href="../index.html#pricing">Pricing</a></li>
+        <li><a href="index.html" aria-current="page">Guides</a></li>
+        <li><a href="../index.html#faq">FAQ</a></li>
+        <li><a href="https://github.com/ESS2292/lockgate-action">Lite Action</a></li>
+      </ul>
+    </nav>
+    <main id="main" class="article">
+      <p class="crumbs"><a href="../index.html">LockGate</a> / <a href="index.html">Guides</a></p>
+      <section>
+        <div class="eyebrow">Guide &middot; November 26, 2026</div>
+        <h1>Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug</h1>
+        <p class="lead"><code>npm ci</code> finishes without an error, then the build step fails with <code>Cannot find module @rollup/rollup-linux-x64-gnu</code>. Rollup, Vite, and similar tools ship their native code as one optional package per platform. If the committed <code>package-lock.json</code> lists only the package for the machine that wrote it, such as <code>@rollup/rollup-darwin-arm64</code> on an Apple Silicon Mac, a Linux runner has nothing to install. Depending on the npm version, CI either installs an incomplete tree or refuses to install.</p>
+        <p>Everything below was run on 26 November 2026 on x86_64 Linux with Node.js 24.22.1 and npm 11.21.1, plus other npm releases run through <code>npx npm@&lt;version&gt;</code>, and Docker 26.1.5 with the official <code>node:22-slim</code> (Node 22.23.5, npm 10.9.9) and <code>node:24-slim</code> (Node 24.22.3, npm 11.19.1) images. The test project had one dependency, <code>"rollup": "^4.68.8"</code>. We did not use a Mac. To produce a &ldquo;macOS&rdquo; lockfile on Linux, we passed npm's <code>--os=darwin --cpu=arm64</code> flags, which made npm install <code>@rollup/rollup-darwin-arm64</code> instead of the Linux package.</p>
+        <h2>The exact error</h2>
+        <p>With the broken lockfile, npm 10.9.4 ran <code>npm ci</code>, printed <code>added 2 packages, and audited 3 packages in 386ms</code>, and exited 0. Running Rollup 4.68.8 then failed (stack trace shortened):</p>
+        <pre><code>/workspace/lg-guide-2026-11-26/ci-bad/node_modules/rollup/dist/native.js:126
+		throw new Error(
+		^
+
+Error: Cannot find module @rollup/rollup-linux-x64-gnu. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.
+    at requireWithFriendlyError (.../node_modules/rollup/dist/native.js:126:9)
+    ...
+  [cause]: Error: Cannot find module '@rollup/rollup-linux-x64-gnu'
+  ...
+    code: 'MODULE_NOT_FOUND',</code></pre>
+        <p>That message comes from Rollup, not npm. It is in <a href="https://github.com/rollup/rollup/blob/a845aca377e70a43bab0575931f2d403de1c35fa/native.js#L126-L131"><code>native.js</code> at tag v4.68.8 (a845aca)</a>, which wraps the failed <code>require</code> of <code>@rollup/rollup-${packageBase}</code>. With Vite 8.4.0 (which uses rolldown 1.3.4) and a lockfile broken the same way, <code>npx vite --version</code> failed with rolldown's version of the same text:</p>
+        <pre><code>Error: Cannot find native binding. npm has a bug related to optional dependencies (https://github.com/npm/cli/issues/4828). Please try `npm i` again after removing both package-lock.json and node_modules directory.</code></pre>
+        <p>On npm 11.6.2 and later, you get a different error at the install step instead, covered below.</p>
+        <h2>What the broken lockfile looks like</h2>
+        <p>Rollup 4.68.8 lists 27 optional dependencies: 26 <code>@rollup/rollup-*</code> platform packages plus <code>fsevents</code>. A correct lockfile has an entry for all of them, whatever machine wrote it. The broken one had exactly one:</p>
+        <pre><code>"packages": {
+  "": { ... "devDependencies": { "rollup": "^4.68.8" } },
+  "node_modules/@rollup/rollup-darwin-arm64": {
+    "version": "4.68.8",
+    ...
+    "cpu": [ "arm64" ],
+    "dev": true,
+    "license": "MIT",
+    "optional": true,
+    "os": [ "darwin" ]
+  },
+  "node_modules/@types/estree": { ... },
+  "node_modules/rollup": { ... }
+}</code></pre>
+        <p>A quick check: <code>grep -c '"node_modules/@rollup/rollup-' package-lock.json</code> printed 26 for a correct lockfile and 1 for the broken one.</p>
+        <h2>How the lockfile gets broken</h2>
+        <p>A fresh install with no <code>node_modules</code> wrote all 26 entries on every npm version we tried. The bug needs an existing <code>node_modules</code> when the lockfile is regenerated. A common way to hit it is deleting only <code>package-lock.json</code> to &ldquo;start clean&rdquo; and running <code>npm install</code> again. We ran exactly that, with the darwin flags on both installs:</p>
+        <pre><code>npm install --os=darwin --cpu=arm64   # first install, node_modules now exists
+rm package-lock.json
+npm install --os=darwin --cpu=arm64   # regenerate the lockfile
+grep -c '"node_modules/@rollup/rollup-' package-lock.json</code></pre>
+        <ul>
+          <li><strong>1 entry (broken):</strong> npm 9.9.4, 10.8.2 (bundled with Node 20.20.2), 10.9.4, 10.9.11 (the current <code>next-10</code> tag), 11.0.0, 11.1.0, and 11.2.0.</li>
+          <li><strong>26 entries (correct):</strong> npm 11.3.0, 11.5.0, 11.6.0, 11.8.0, 11.10.0, 11.15.0, 11.20.0, and 11.21.1.</li>
+        </ul>
+        <p>This is <a href="https://github.com/npm/cli/issues/4828">npm/cli#4828</a>, &ldquo;Platform-specific optional dependencies not being included in <code>package-lock.json</code> when reinstalling with <code>node_modules</code> present&rdquo;. It was closed as completed on 3 April 2025 by <a href="https://github.com/npm/cli/pull/8184">PR #8184</a>, &ldquo;fix(arborist): omit failed optional dependencies from installed deps&rdquo;, which says it fixes #4828. The fix shipped as commit <a href="https://github.com/npm/cli/commit/a96d8f6295886c219076178460718837d2fe45d6">a96d8f6</a> in <code>@npmcli/arborist</code> 9.0.2, part of npm 11.3.0 (8 April 2025, per the <a href="https://github.com/npm/cli/blob/5bd086babba5f5b41548609405218c5e892bca7f/workspaces/arborist/CHANGELOG.md">arborist changelog at v11.3.0</a>). That matches our runs: 11.2.0 broken, 11.3.0 correct. npm 10.9.11 still wrote the broken lockfile, so we found no npm 10 release with the fix.</p>
+        <p>This matters because Node.js 22, the current &ldquo;Jod&rdquo; LTS line, still bundles npm 10. According to <a href="https://nodejs.org/dist/index.json">nodejs.org/dist/index.json</a> on 26 November 2026, Node 22.23.5 ships npm 10.9.9 and Node 20.20.2 ships npm 10.8.2. A developer on Node 22 can still write this lockfile today.</p>
+        <h2>What CI does with the broken lockfile</h2>
+        <p>We ran <code>npm ci</code> with <code>CI=true</code> and no <code>node_modules</code> on Linux, with the broken lockfile committed:</p>
+        <ul>
+          <li><strong>npm 10.9.9, 10.9.11, 11.2.0:</strong> exit 0 with <code>added 2 packages</code>. No Linux package was installed, and Rollup failed with the error above.</li>
+          <li><strong>npm 11.3.0, 11.6.0, 11.6.1:</strong> exit 0 with <code>added 3 packages</code>, and still no <code>@rollup/rollup-linux-x64-gnu</code>. Rollup failed the same way.</li>
+          <li><strong>npm 11.6.2 and later</strong> (we tried 11.6.2, 11.6.3, 11.6.4, 11.7.0 through 11.12.1, 11.19.1, 11.21.1, and 12.2.3): exit 1 at the install step. We did not find which change in 11.6.2 caused this.</li>
+        </ul>
+        <p>The npm 11.21.1 output, with the usage text that follows it removed:</p>
+        <pre><code>npm error code EUSAGE
+npm error
+npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+npm error
+npm error Missing: @rollup/rollup-android-arm-eabi@4.68.8 from lock file
+npm error Missing: @rollup/rollup-android-arm64@4.68.8 from lock file
+...
+npm error Missing: @rollup/rollup-linux-x64-gnu@4.68.8 from lock file
+...
+npm error Missing: @rollup/rollup-win32-x64-msvc@4.68.8 from lock file
+npm error Missing: fsevents@2.3.3 from lock file</code></pre>
+        <p>There were 26 <code>Missing:</code> lines: the 25 Rollup platform packages that weren't locked, plus <code>fsevents</code>. If you see a long list of platform packages in this error, the lockfile was probably written by an older npm with <code>node_modules</code> present. It does not mean someone edited <code>package.json</code>.</p>
+        <p>Docker showed the same split. The same <code>package.json</code> and broken lockfile, copied into the official images:</p>
+        <ul>
+          <li><strong><code>node:22-slim</code></strong> (<code>node v22.23.5 npm 10.9.9</code>): <code>npm ci</code> printed <code>added 2 packages in 357ms</code> and exited 0. Rollup then failed with <code>Error: Cannot find module @rollup/rollup-linux-x64-gnu. npm has a bug related to optional dependencies ...</code></li>
+          <li><strong><code>node:24-slim</code></strong> (<code>node v24.22.3 npm 11.19.1</code>): <code>npm ci</code> exited 1 with the <code>EUSAGE</code> error and the same 26 <code>Missing:</code> lines.</li>
+        </ul>
+        <p>So the same commit can pass the install step on a Node 22 runner and fail it on a Node 24 runner.</p>
+        <h2>The fix: regenerate the lockfile with a fixed npm, or delete both</h2>
+        <p>Whatever you do, the result is a new <code>package-lock.json</code> that you commit. What worked in our runs:</p>
+        <ol>
+          <li><strong>On npm 11.3.0 or later:</strong> with npm 11.21.1, a plain <code>npm install</code> on the broken lockfile, with no <code>node_modules</code>, rewrote it with all 26 <code>@rollup/rollup-*</code> entries, and Rollup ran (<code>rollup v4.68.8</code>). You do not have to delete the lockfile, which keeps every other locked version.</li>
+          <li><strong>On npm 10:</strong> npm 10.9.4 did not repair it. <code>npm install</code> on the broken lockfile left one entry, both with and without <code>node_modules</code> present. What worked was what Rollup's message says: <code>rm -rf node_modules package-lock.json</code>, then <code>npm install</code> (run with the darwin flags to mimic a Mac). That wrote all 26 entries. Afterwards <code>npm ci</code> passed and Rollup ran on Linux, with both npm 10.9.4 and npm 11.21.1. Deleting the lockfile re-resolves every dependency within its range, so review the diff.</li>
+          <li><strong>Keep it from coming back:</strong> anyone who regenerates the lockfile with <code>node_modules</code> present on npm 11.2.0 or older can break it again. Upgrading npm (or Node 24, which ships npm 11) on developer machines avoids that. So does running the check below in CI.</li>
+        </ol>
+        <h2>Another cause: optional dependencies omitted on purpose</h2>
+        <p>The same Rollup error appears with a correct lockfile if the install skips optional dependencies. With a 26-entry lockfile, <code>npm ci --omit=optional</code> on npm 11.21.1 exited 0, installed no <code>@rollup</code> packages, and Rollup failed with the same <code>Cannot find module @rollup/rollup-linux-x64-gnu</code> error. Check CI steps, Dockerfiles, and <code>.npmrc</code> for <code>--omit=optional</code> or similar settings before blaming the lockfile.</p>
+        <h2>Don't &ldquo;fix&rdquo; it with npm install in CI</h2>
+        <p>Switching the CI step from <code>npm ci</code> to <code>npm install</code> does not help on npm 10. In our npm 10.9.4 run, <code>npm install</code> left the lockfile broken, and Rollup still could not find its Linux package. On npm 11.21.1 it would repair the tree, but only in that one runner. The committed lockfile stays broken, and CI no longer checks that the committed lockfile is complete. Repair the lockfile once on a developer machine, commit it, and keep <code>npm ci</code>.</p>
+        <h2>A check that catches it before the build</h2>
+        <p>The script below goes through every <code>optionalDependencies</code> entry in a lockfile v2 or v3 and fails if npm would not find a locked package for it. Save it as <code>check-optional-lock.js</code> and run <code>node check-optional-lock.js</code> before <code>npm ci</code>:</p>
+        <pre><code>// Fails if package-lock.json is missing optionalDependencies that npm should have locked.
+const pkgs = require(require('path').resolve('package-lock.json')).packages || {};
+const missing = [];
+for (const [key, meta] of Object.entries(pkgs)) {
+  for (const dep of Object.keys(meta.optionalDependencies || {})) {
+    let base = key, found = false;
+    for (;;) {
+      if (pkgs[(base ? base + '/' : '') + 'node_modules/' + dep]) { found = true; break; }
+      if (!base) break;
+      const i = base.lastIndexOf('/node_modules/');
+      base = i &lt; 0 ? '' : base.slice(0, i);
+    }
+    if (!found) missing.push(`${key || '(root)'} -&gt; ${dep}`);
+  }
+}
+if (missing.length) {
+  console.error(`package-lock.json is missing ${missing.length} optional dependencies:`);
+  for (const m of missing.slice(0, 5)) console.error('  ' + m);
+  if (missing.length &gt; 5) console.error(`  ...and ${missing.length - 5} more`);
+  process.exit(1);
+}
+console.log('All optional dependencies are present in package-lock.json.');</code></pre>
+        <p>On the broken Rollup lockfile it exited 1:</p>
+        <pre><code>package-lock.json is missing 26 optional dependencies:
+  node_modules/rollup -&gt; @rollup/rollup-android-arm-eabi
+  node_modules/rollup -&gt; @rollup/rollup-android-arm64
+  node_modules/rollup -&gt; @rollup/rollup-android-x64
+  node_modules/rollup -&gt; @rollup/rollup-darwin-x64
+  node_modules/rollup -&gt; @rollup/rollup-freebsd-arm64
+  ...and 21 more</code></pre>
+        <p>On the broken Vite 8.4.0 lockfile it reported 27 missing, starting with <code>node_modules/lightningcss -&gt; lightningcss-android-arm64</code>. It printed <code>All optional dependencies are present in package-lock.json.</code> and exited 0 on the repaired Rollup lockfile, a freshly generated Vite lockfile, and the LockGate repository's own lockfile. This is our own script, not an npm feature. We only tested it on these lockfiles, and it does not understand <code>npm:</code> aliases under a different name, bundled dependencies, or workspace links.</p>
+        <h2>How LockGate handles this (it doesn't)</h2>
+        <p>We ran LockGate 0.2.1 (85 of 85 tests passing on 26 November 2026) on a sample repo with the broken Rollup lockfile, a GitHub Actions workflow that runs <code>npm ci</code>, and a Dockerfile with <code>COPY package.json package-lock.json ./</code> and <code>RUN npm ci</code>. npm 10.9.9 in <code>node:22-slim</code> installed that lockfile without Rollup's Linux package, and npm 11.19.1 in <code>node:24-slim</code> rejected it. LockGate exited 0 with:</p>
+        <pre><code>LockGate checked 1 package.json file and 1 lockfile.
+OK — lockfiles and install commands look frozen.</code></pre>
+        <p>To be clear: <strong>LockGate does not detect missing platform-specific optional dependencies.</strong> Specifically:</p>
+        <ul>
+          <li><strong>It does not check <code>optionalDependencies</code> of locked packages.</strong> Its npm check compares direct dependencies in <code>package.json</code> with the lockfile. Rollup itself was locked correctly, so it passed. npm 11.6.2 and later report the 26 missing packages; LockGate reports none.</li>
+          <li><strong>It does not notice <code>--omit=optional</code>.</strong> A repo with a correct lockfile and <code>npm ci --omit=optional</code> in both the workflow and the Dockerfile also got <code>OK</code>, although Rollup could not run.</li>
+          <li><strong>It does not compare npm or Node versions.</strong> It does not warn that a Node 22 image (npm 10) and a Node 24 runner (npm 11) handle the same lockfile differently.</li>
+          <li><strong>It does not run npm or the build.</strong> A <code>Cannot find module</code> error from a native binding only shows up when the tool runs.</li>
+        </ul>
+        <p>What it does catch here: with the workflow and Dockerfile changed to <code>npm install</code>, it exited 1 with <code>[unfrozen-ci] .github/workflows/ci.yml:11 runs `npm install`, which can update the lockfile or resolve a different tree. Use npm ci.</code> and <code>[unfrozen-docker] Dockerfile runs `npm install`. Use npm ci so the image installs the committed tree.</code> That flags the &ldquo;fix&rdquo; above that doesn't work, not the broken lockfile. The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite Action</a> v1 (56a4101), run locally on the same four repos, gave the same results: <code>OK</code> on the broken lockfile, the repaired lockfile, and the <code>--omit=optional</code> repo, and exit 1 with the <code>[unfrozen-ci]</code> error on the <code>npm install</code> repo (Lite does not read Dockerfiles). For this error, the guards are a lockfile written by npm 11.3.0 or later and the check script above. Checkout is not live.</p>
+      </section>
+      <section class="cta-box" aria-label="LockGate">
+        <h2>Want the check in CI?</h2>
+        <p>The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite GitHub Action</a> checks mixed or missing lockfiles and unfrozen CI installs. The full <strong>LockGate CLI</strong> also compares manifests to npm, Yarn, pnpm, and bun lockfiles and reads Dockerfiles, with a JSON report, locally or in any CI. Checkout is not live.</p>
+        <p><strong>$19 one-time</strong> &middot; Node 18+ &middot; zero runtime dependencies &middot; MIT source included. Checkout is not live.</p>
+        <p><a class="cta-link" href="../index.html#pricing">See LockGate &rarr;</a></p>
+      </section>
+      <section>
+        <h2>Related guides</h2>
+        <ul>
+          <li><a href="npm-ci-lockfile-out-of-sync.html">Why npm ci fails when the lockfile is out of sync</a></li>
+          <li><a href="docker-copy-package-lock-npm-ci.html">Copy the lockfile and run npm ci in Docker</a></li>
+          <li><a href="npm-ci-missing-package-lock-json.html">npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo;</a></li>
+          <li><a href="pnpm-lock-and-package-lock-both-committed.html">Don't commit pnpm-lock.yaml and package-lock.json together</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <nav class="family-nav" aria-label="Other tools in this family">
+        <span class="family-label">Also:</span>
+          <a href="https://ess2292.github.io/envgate/">EnvGate</a>
+          <a href="https://ess2292.github.io/runtimegate/">RuntimeGate</a>
+          <a href="https://ess2292.github.io/lockgate/" aria-current="page">LockGate</a>
+          <a href="https://ess2292.github.io/servicegate/">ServiceGate</a>
+      </nav>
+<div class="footer-row">
+        <div>LockGate 0.2.1 by Emilio Straubel · pre-launch pages, not indexed</div>
+        <div class="footer-links">
+          <a href="../index.html">Home</a>
+          <a href="index.html" aria-current="page">Guides</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../terms.html">Terms</a>
+          <a href="https://github.com/ESS2292/lockgate-action">Lite Action</a>
+          <a href="https://github.com/ESS2292/lockgate-action/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
