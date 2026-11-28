@@ -24,7 +24,7 @@
   <meta name="twitter:description" content="Practical guides on npm ci failing when the lockfile is out of sync, committing two package managers' lockfiles, and copying the lockfile into a Docker image." />
   <meta name="twitter:image" content="https://ess2292.github.io/lockgate/og-image.png" />
   <meta name="twitter:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Frozen lockfile and install-path guides", "description": "Practical guides on npm ci failing when the lockfile is out of sync, committing two package managers' lockfiles, and copying the lockfile into a Docker image.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-10", "dateModified": "2026-11-26", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Frozen lockfile and install-path guides", "description": "Practical guides on npm ci failing when the lockfile is out of sync, committing two package managers' lockfiles, and copying the lockfile into a Docker image.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-10", "dateModified": "2026-11-28", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
   <meta name="theme-color" content="#0b1220" />
   <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
@@ -52,7 +52,7 @@
     <main id="main" class="article">
       <p class="crumbs"><a href="../index.html">LockGate</a> / <a href="index.html">Guides</a></p>
       <section>
-        <div class="eyebrow">Guides &middot; Updated November 26, 2026</div>
+        <div class="eyebrow">Guides &middot; Updated November 28, 2026</div>
         <h1>Frozen lockfile and install-path guides</h1>
         <p class="lead">How to keep the committed lockfile, the manifest, and the install command in agreement, in CI and in Docker.</p>
         <p>These guides are public but pre-launch, and should not be indexed. Facts about official docs, cited issues, and Stack Overflow statistics were checked on 10 November 2026.</p>
@@ -93,6 +93,10 @@
         <article class="guide-card">
           <h2><a href="npm-ci-cannot-find-module-rollup-linux-x64-gnu.html">Cannot find module @rollup/rollup-linux-x64-gnu after npm ci: the package-lock.json optional dependencies bug</a></h2>
           <p>Why a lockfile regenerated with node_modules present on npm 11.2.0 or older locks only one platform's binary, which npm versions install it silently and which fail with EUSAGE &ldquo;Missing: ... from lock file&rdquo;, the Node 22 vs 24 Docker split, how to repair it, and a script that catches it.</p>
+        </article>
+        <article class="guide-card">
+          <h2><a href="npm-warn-old-lockfile-lockfileversion.html">npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI</a></h2>
+          <p>The exact warning from npm 7 through 12, why npm install flips the lockfile between v1, v2, and v3 (+375/&minus;133 and back), why npm 6 npm ci crashes with &ldquo;Cannot read property ... of undefined&rdquo; on a v3 lockfile in a node:14 image, and pinning npm with devEngines and engine-strict.</p>
         </article>
       </div>
       <section class="cta-box" aria-label="LockGate">

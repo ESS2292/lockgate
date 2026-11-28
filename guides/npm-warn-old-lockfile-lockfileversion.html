@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI — LockGate Guides</title>
+  <meta name="description" content="What &ldquo;npm WARN old lockfile&rdquo; means, why npm install rewrites package-lock.json from lockfileVersion 1 to 3, what npm ci does with each version on npm 6 through 12, why npm 6 crashes on a v3 lockfile, and how to pin the npm version so CI and laptops stop fighting." />
+  <meta name="author" content="Emilio Straubel" />
+  <meta name="robots" content="noindex" />
+  <meta property="og:title" content="npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI — LockGate Guides" />
+  <meta property="og:description" content="What &ldquo;npm WARN old lockfile&rdquo; means, why npm install rewrites package-lock.json from lockfileVersion 1 to 3, what npm ci does with each version on npm 6 through 12, why npm 6 crashes on a v3 lockfile, and how to pin the npm version so CI and laptops stop fighting." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="LockGate" />
+  <meta property="og:url" content="https://ess2292.github.io/lockgate/guides/npm-warn-old-lockfile-lockfileversion.html" />
+  <link rel="canonical" href="https://ess2292.github.io/lockgate/guides/npm-warn-old-lockfile-lockfileversion.html" />
+  <meta property="og:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <meta property="article:published_time" content="2026-11-28" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI — LockGate Guides" />
+  <meta name="twitter:description" content="What &ldquo;npm WARN old lockfile&rdquo; means, why npm install rewrites package-lock.json from lockfileVersion 1 to 3, what npm ci does with each version on npm 6 through 12, why npm 6 crashes on a v3 lockfile, and how to pin the npm version so CI and laptops stop fighting." />
+  <meta name="twitter:image" content="https://ess2292.github.io/lockgate/og-image.png" />
+  <meta name="twitter:image:alt" content="LockGate — fail CI when the lockfile and the install disagree" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI", "description": "What npm WARN old lockfile means, why npm install rewrites package-lock.json from lockfileVersion 1 to 3, what npm ci does with each version on npm 6 through 12, why npm 6 crashes on a v3 lockfile, and how to pin the npm version so CI and laptops stop fighting.", "author": {"@type": "Person", "name": "Emilio Straubel"}, "datePublished": "2026-11-28", "dateModified": "2026-11-28", "mainEntityOfPage": "https://ess2292.github.io/lockgate/guides/npm-warn-old-lockfile-lockfileversion.html", "publisher": {"@type": "Person", "name": "Emilio Straubel"}, "image": "https://ess2292.github.io/lockgate/og-image.png"}</script>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="../favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../index.html">
+        <span class="brand-mark" aria-hidden="true">lg</span>
+        LockGate
+      </a>
+      <ul class="nav-links">
+        <li><a href="../index.html#checks">What it checks</a></li>
+        <li><a href="../index.html#ci">CI</a></li>
+        <li><a href="../index.html#limits">Limits</a></li>
+        <li><a href="../index.html#pricing">Pricing</a></li>
+        <li><a href="index.html" aria-current="page">Guides</a></li>
+        <li><a href="../index.html#faq">FAQ</a></li>
+        <li><a href="https://github.com/ESS2292/lockgate-action">Lite Action</a></li>
+      </ul>
+    </nav>
+    <main id="main" class="article">
+      <p class="crumbs"><a href="../index.html">LockGate</a> / <a href="index.html">Guides</a></p>
+      <section>
+        <div class="eyebrow">Guide &middot; November 28, 2026</div>
+        <h1>npm WARN old lockfile and package-lock.json lockfileVersion 1 vs 2 vs 3: npm version churn between developers and CI</h1>
+        <p class="lead">One developer runs npm 6, the CI runner runs npm 11, and every pull request comes with a few hundred lines of <code>package-lock.json</code> changes nobody asked for. Newer npm prints <code>npm WARN old lockfile</code>, <code>npm install</code> rewrites the file from <code>"lockfileVersion": 1</code> to <code>3</code>, and an old npm reading the new file either downgrades it again or, under <code>npm ci</code>, crashes with <code>Cannot read property '...' of undefined</code>.</p>
+        <p>Everything below was run on 28 November 2026 on x86_64 Linux with Node.js 24.22.1 and npm 11.21.1, plus npm 7.24.2, 8.19.4, 9.9.4, 10.8.2, 10.9.0, 10.9.4, and 12.2.3 through <code>npx npm@&lt;version&gt;</code> (those ran on Node 24.22.1), and Docker 26.1.5 with the official images <code>node:14-slim</code> (Node 14.21.3, npm 6.14.18), <code>node:16-slim</code> (16.20.2, npm 8.19.4), <code>node:18-slim</code> (18.20.8, npm 10.8.2), <code>node:20-slim</code> (20.20.2, npm 10.8.2), <code>node:22-slim</code> (22.23.5, npm 10.9.9), and <code>node:24-slim</code> (24.22.3, npm 11.19.1). The small test project had <code>"debug": "^4.3.4"</code> and <code>"semver": "^7.6.0"</code> (locked to debug 4.4.3, ms 2.1.3, semver 7.8.6). A second project with <code>"express": "^4.21.2"</code> (express 4.22.3, 68 packages) was used to measure diff size. Both lockfiles were first written by npm 6.14.18 in <code>node:14-slim</code>.</p>
+
+        <h2>The exact warning</h2>
+        <p>With the npm 6 lockfile (<code>"lockfileVersion": 1</code>), npm 11.21.1 printed this for both <code>npm ci</code> and <code>npm install</code>:</p>
+        <pre><code>npm warn old lockfile
+npm warn old lockfile The package-lock.json file was created with an old version of npm,
+npm warn old lockfile so supplemental metadata must be fetched from the registry.
+npm warn old lockfile
+npm warn old lockfile This is a one-time fix-up, please be patient...
+npm warn old lockfile
+
+added 3 packages in 398ms</code></pre>
+        <p>npm 7.24.2, 8.19.4, and 9.9.4 print the same text with an upper-case <code>npm WARN old lockfile</code> prefix. npm 10.9.4, 11.21.1, and 12.2.3 print the lower-case <code>npm warn</code> form. It is a warning: every <code>npm ci</code> and <code>npm install</code> run on the v1 lockfile exited 0.</p>
+        <p>The text comes from <a href="https://github.com/npm/cli/blob/1e39046cfae5a28c06e048403199c35458133ff3/workspaces/arborist/lib/arborist/build-ideal-tree.js#L759-L784"><code>#inflateAncientLockfile</code> in arborist&rsquo;s <code>build-ideal-tree.js</code> at npm v11.21.1 (1e39046)</a>. It fires when the lockfile was loaded from disk and <code>originalLockfileVersion</code> is not 2 or higher. npm then fetches each package&rsquo;s manifest to fill in the data a v1 lockfile does not record. The <a href="https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json">npm docs on package-lock.json</a> (<a href="https://github.com/npm/cli/blob/1e39046cfae5a28c06e048403199c35458133ff3/docs/lib/content/configuring-npm/package-lock-json.md#L56-L83">source at the same tag</a>) describe it under &ldquo;Handling Old Lockfiles&rdquo; and list the versions:</p>
+        <ul>
+          <li><code>1</code>: npm v5 and v6.</li>
+          <li><code>2</code>: npm v7 and v8, &ldquo;Backwards compatible to v1 lockfiles.&rdquo;</li>
+          <li><code>3</code>: npm v9 and above, &ldquo;Backwards compatible to npm v7.&rdquo;</li>
+        </ul>
+        <p>The same function skips the warning when you set <code>lockfile-version</code> to something lower than 3. With <code>npm install --lockfile-version=2</code>, npm 11.21.1 printed only <code>npm warn shrinkwrap Converting lock file (package-lock.json) from v1 -&gt; v2</code>. With <code>--lockfile-version=3</code> it printed the old-lockfile block and then <code>Converting lock file (package-lock.json) from v1 -&gt; v3</code>.</p>
+
+        <h2>What each npm version does with each lockfile</h2>
+        <div class="compare-wrap">
+        <table class="compare">
+          <thead><tr><th>Command and npm</th><th>On lockfileVersion 1</th><th>On lockfileVersion 2</th><th>On lockfileVersion 3</th></tr></thead>
+          <tbody>
+            <tr><td>npm ci, npm 6.14.18</td><td>Passes (it wrote it)</td><td>Passes, exit 0, no warning</td><td><strong>Fails, exit 1:</strong> <code>npm ERR! Cannot read property 'debug' of undefined</code></td></tr>
+            <tr><td>npm install, npm 6.14.18</td><td>No change</td><td>Warns <code>read-shrinkwrap</code>, rewrites to v1</td><td>Warns <code>read-shrinkwrap</code>, rewrites to v1</td></tr>
+            <tr><td>npm ci, npm 7&ndash;12</td><td>Warns old lockfile, exit 0, file unchanged</td><td>Passes (checked on npm 11.21.1)</td><td>Passes (npm 8.19.4, 10.8.2, 10.9.9, 11.19.1, 12.2.3)</td></tr>
+            <tr><td>npm install, npm 7 and 8</td><td>Warns, rewrites to v2</td><td>No change</td><td>Not tested</td></tr>
+            <tr><td>npm install, npm 9&ndash;12</td><td>Warns, rewrites to v3</td><td>Keeps v2 (npm 11.21.1)</td><td>No change</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p><code>npm ci</code> never rewrote the lockfile in these runs. The churn comes from <code>npm install</code>. Arborist&rsquo;s loader <a href="https://github.com/npm/cli/blob/1e39046cfae5a28c06e048403199c35458133ff3/workspaces/arborist/lib/shrinkwrap.js#L510-L517">auto-converts v1 to v3 and leaves v2 in place unless configured (shrinkwrap.js, v11.21.1)</a>, which matches what we saw.</p>
+
+        <h2>How big the churn is</h2>
+        <p>For the express project, the npm 6 lockfile was 530 lines. Then:</p>
+        <ul>
+          <li><code>npm install</code> on npm 11.21.1: <code>1 file changed, 375 insertions(+), 133 deletions(-)</code>, now <code>"lockfileVersion": 3</code>.</li>
+          <li><code>npm install</code> on npm 8.19.4 (from the same v1 file): <code>1 file changed, 767 insertions(+), 1 deletion(-)</code>, now <code>"lockfileVersion": 2</code>. A v2 file keeps the old <code>dependencies</code> section and adds the new <code>packages</code> section, so it is roughly double the size.</li>
+          <li>Committing the v3 file and then running <code>npm install</code> on npm 6.14.18 in <code>node:14-slim</code>: <code>1 file changed, 133 insertions(+), 375 deletions(-)</code>, back to <code>"lockfileVersion": 1</code>.</li>
+        </ul>
+        <p>The last two lines are exact mirror images. That is the ping-pong: nothing in the dependency tree changed, and the lockfile flips format depending on who ran <code>npm install</code> last.</p>
+
+        <h2>Old npm reading a new lockfile</h2>
+        <p><code>npm install</code> on npm 6.14.18 accepted the v3 file with a warning, installed debug, ms, and semver, exited 0, and wrote a v1 file:</p>
+        <pre><code>npm WARN read-shrinkwrap This version of npm is compatible with lockfileVersion@1, but package-lock.json was generated for lockfileVersion@3. I'll try to do my best with it!
+added 3 packages from 5 contributors in 0.243s</code></pre>
+        <p>That warning is in <a href="https://github.com/npm/cli/blob/1314dc07e8163099c993d5b0ec775bfef3bd80e0/lib/install/read-shrinkwrap.js#L27-L30"><code>lib/install/read-shrinkwrap.js</code> at npm v6.14.18 (1314dc0)</a>.</p>
+        <p><code>npm ci</code> on npm 6.14.18 did not get that far. On the v3 lockfile it exited 1:</p>
+        <pre><code>npm ERR! Cannot read property 'debug' of undefined
+
+npm ERR! A complete log of this run can be found in:
+npm ERR!     /root/.npm/_logs/2026-11-28T22_12_21_268Z-debug.log</code></pre>
+        <p>The property name is your first dependency. On the express project the same run printed <code>npm ERR! Cannot read property 'express' of undefined</code>. With <code>--loglevel verbose</code>, the stack pointed at <code>lock-verify/index.js:27:40</code>. npm 6&rsquo;s <code>npm ci</code> checks <code>package.json</code> against the lockfile with <a href="https://github.com/npm/cli/blob/1314dc07e8163099c993d5b0ec775bfef3bd80e0/node_modules/lock-verify/index.js#L25-L27"><code>lock-verify</code> 2.2.2</a>, which reads <code>plock.dependencies[name]</code>. A v3 lockfile has no top-level <code>dependencies</code> section, so that is <code>undefined</code>. A v2 lockfile still has it, and npm 6 ran <code>npm ci</code> on our v2 file with exit 0.</p>
+        <p>The common way to hit this in CI is a Dockerfile still on an old base image. This Dockerfile, with the v3 lockfile, failed <code>docker build</code>:</p>
+        <pre><code>FROM node:14-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci</code></pre>
+        <pre><code>#8 [4/5] RUN npm ci
+#8 0.375 npm ERR! Cannot read property 'debug' of undefined
+#8 ERROR: process "/bin/sh -c npm ci" did not complete successfully: exit code: 1</code></pre>
+        <p>The GitHub Actions job in the same repo used <code>actions/setup-node</code> with <code>node-version: 24</code>, and npm 11 is happy with a v3 lockfile, so CI is green while the image build fails.</p>
+
+        <h2>The fix: one npm major line, one lockfile version</h2>
+        <ol>
+          <li><strong>Pick the npm version</strong> everyone uses, which in practice means picking a Node.js version, since each Node release bundles an npm. In the images above, Node 16 bundles npm 8, Node 18 and 20 bundle npm 10.8.2, Node 22 bundles npm 10.9.9, and Node 24 bundles npm 11.</li>
+          <li><strong>Use the same Node major everywhere:</strong> <code>actions/setup-node</code> <code>node-version</code> (or <code>node-version-file: .nvmrc</code>), the Dockerfile <code>FROM</code> line, and local tooling.</li>
+          <li><strong>Regenerate the lockfile once</strong> with that npm and commit it on its own: <code>npm install</code> (or <code>npm install --lockfile-version=3</code> to be explicit), then commit <code>package-lock.json</code> with a message saying it is a format-only change.</li>
+          <li><strong>Use <code>npm ci</code> in CI and Docker</strong>, so CI never rewrites the file.</li>
+          <li><strong>Make the wrong npm fail loudly</strong> with <code>devEngines</code> and/or <code>engines</code> plus <code>engine-strict</code>, as tested below.</li>
+        </ol>
+        <p>If you must keep npm 6 users working for a while, a v2 lockfile is the compromise: npm 6 ran <code>npm ci</code> on it, and npm 11 kept it as v2 on <code>npm install</code>. Set <code>lockfile-version=2</code> in <code>.npmrc</code> so newer npm keeps writing v2. The <a href="https://github.com/npm/cli/blob/1e39046cfae5a28c06e048403199c35458133ff3/workspaces/config/lib/definitions/definitions.js#L1360-L1382"><code>lockfile-version</code> config definition</a> describes v2 as &ldquo;for maximum determinism and interoperability, at the expense of more bytes on disk.&rdquo; npm 6 running <code>npm install</code> still rewrote our v2 file to v1, so this only works if npm 6 users stop running <code>npm install</code>.</p>
+
+        <h2>Making the wrong npm fail: devEngines and engines</h2>
+        <p>We added this to <code>package.json</code>. The <a href="https://github.com/npm/cli/blob/1e39046cfae5a28c06e048403199c35458133ff3/docs/lib/content/configuring-npm/package-json.md#L1116-L1148"><code>devEngines</code> docs (v11.21.1 source)</a> say it runs before <code>install</code>, <code>ci</code>, and <code>run</code>, and that a missing <code>onFail</code> means <code>error</code>.</p>
+        <pre><code>"devEngines": {
+  "runtime": { "name": "node", "version": "&gt;=24", "onFail": "error" },
+  "packageManager": { "name": "npm", "version": "&gt;=11", "onFail": "error" }
+},
+"engines": { "node": "&gt;=24", "npm": "&gt;=11" }</code></pre>
+        <p>and <code>engine-strict=true</code> in <code>.npmrc</code>. Results:</p>
+        <ul>
+          <li><strong>npm 11.21.1:</strong> <code>npm ci</code> passed, exit 0.</li>
+          <li><strong>npm 10.9.0 and 10.9.4</strong> (devEngines only, <code>npm &gt;=11</code>): exit 1:
+            <pre><code>npm error code EBADDEVENGINES
+npm error EBADDEVENGINES The developer of this package has specified the following through devEngines
+npm error EBADDEVENGINES Invalid engine "packageManager"
+npm error EBADDEVENGINES Invalid semver version "&gt;=11" does not match "10.9.4" for "packageManager"</code></pre></li>
+          <li><strong>Dockerfile switched to <code>FROM node:22-slim</code></strong> with the full config above: <code>docker build</code> failed at <code>RUN npm ci</code> with <code>Invalid devEngines.runtime</code> / <code>Invalid semver version "&gt;=24" does not match "v22.23.5" for "runtime"</code>, exit code 1. The same file with <code>FROM node:24-slim</code> built and ran.</li>
+          <li><strong>npm 10.8.2, 9.9.4, and 8.19.4 ignore <code>devEngines</code>.</strong> With only <code>devEngines</code> set, all three ran <code>npm ci</code> and exited 0, including npm 10.8.2 bundled in <code>node:20-slim</code>. Node 18 and 20 images do not get this protection.</li>
+          <li><strong><code>engines</code> + <code>engine-strict</code> covers them:</strong> npm 10.8.2 failed with <code>npm error code EBADENGINE</code> / <code>Not compatible with your version of node/npm: lockver-demo@1.0.0</code>, and npm 9.9.4 with the same text under <code>npm ERR!</code>. npm 8.19.4 in <code>node:16-slim</code> failed with <code>npm ERR! code EBADENGINE</code>. One oddity: npm 8.19.4 run through <code>npx</code> on Node 24 passed an <code>engines.npm</code> of <code>&gt;=11</code>. Test this with the real image, not with <code>npx</code>.</li>
+          <li><strong>npm 6.14.18:</strong> <code>npm install</code> failed with <code>npm ERR! code ENOTSUP</code> / <code>Unsupported engine for lockver-demo@1.0.0: wanted: {"node":"&gt;=24","npm":"&gt;=11"} (current: {"node":"14.21.3","npm":"6.14.18"})</code>, exit 1. <code>npm ci</code> still exited 1 with the <code>Cannot read property 'debug' of undefined</code> crash, because <code>lock-verify</code> runs before the engine check. It fails either way, but the message does not help.</li>
+        </ul>
+        <p>The <code>packageManager</code> field alone does nothing in npm: with <code>"packageManager": "npm@6.14.18"</code> and a v3 lockfile, npm 11.21.1 ran <code>npm ci</code> with no warning and exit 0. (It is read by Corepack and by some CI tooling, which we did not test here.)</p>
+        <p>Running <code>npm install</code> once with the engines block added also changed the lockfile: npm 11.21.1 copied <code>"engines"</code> into the root <code>packages[""]</code> entry. Commit that with the <code>package.json</code> change, or <code>npm ci</code> users will see a diff the next time someone runs <code>npm install</code>.</p>
+
+        <h2>A one-line check for the lockfile version</h2>
+        <p>Neither npm nor LockGate fails on an old lockfile format (see below). If you want CI to enforce it, this step did the job:</p>
+        <pre><code>- run: node -e "const v=require('./package-lock.json').lockfileVersion; if (v !== 3) { console.error('package-lock.json is lockfileVersion ' + v + '; regenerate it once with npm &gt;= 9'); process.exit(1) }"</code></pre>
+        <p>On the npm 6 lockfile it printed <code>package-lock.json is lockfileVersion 1; regenerate it once with npm &gt;= 9</code> and exited 1. On the v3 lockfile it exited 0. Change <code>3</code> to <code>2</code> if you chose the v2 compromise.</p>
+
+        <h2>What LockGate catches here, and what it does not</h2>
+        <p>We ran LockGate 0.2.1 (85 of 85 tests passing on 28 November 2026) and the free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite Action</a> v1 (03903bd), run locally, on six sample repos. Each had a GitHub Actions workflow using <code>setup-node</code> with <code>node-version: 24</code>.</p>
+        <p><strong>Caught:</strong> the workflow that produces the churn. With <code>run: npm install</code> in CI and a v1 lockfile, both exited 1:</p>
+        <pre><code>LockGate checked 1 package.json file and 1 lockfile.
+
+Errors (1):
+  [unfrozen-ci] .github/workflows/ci.yml:11 runs `npm install`, which can update the lockfile or resolve a different tree. Use npm ci.</code></pre>
+        <p>The full CLI also still reads a v1 lockfile for manifest sync. After adding <code>"chalk": "^5.3.0"</code> to <code>package.json</code> without reinstalling, it exited 1 with <code>[lockfile-out-of-sync] package.json declares chalk@^5.3.0, but package-lock.json has no entry for it.</code> npm 11.21.1&rsquo;s <code>npm ci</code> failed on the same repo with <code>npm error Missing: chalk@5.6.2 from lock file</code>. Lite does not do manifest sync and passed that repo.</p>
+        <p><strong>Not caught.</strong> LockGate does not detect lockfileVersion problems. Specifically:</p>
+        <ul>
+          <li><strong>It does not report <code>lockfileVersion</code> at all.</strong> A repo with an npm 6 lockfile (<code>"lockfileVersion": 1</code>) and <code>npm ci</code> in CI got <code>OK — lockfiles and install commands look frozen.</code>, exit 0. The <code>--json</code> report has no lockfile version field.</li>
+          <li><strong>It does not compare the lockfile version to the Docker base image.</strong> The v3 lockfile with <code>FROM node:14-slim</code> and <code>RUN npm ci</code>, whose <code>docker build</code> failed above, got <code>OK</code>, exit 0. LockGate checks that the Dockerfile copies the lockfile and runs <code>npm ci</code>, which it did.</li>
+          <li><strong>It does not read <code>engines</code>, <code>devEngines</code>, <code>.nvmrc</code>, or <code>setup-node</code>&rsquo;s <code>node-version</code>.</strong> The fixed repo got <code>OK</code>, and so did the broken ones, so the result does not tell them apart.</li>
+          <li><strong>It does not check the npm version in <code>packageManager</code>.</strong> <code>"packageManager": "npm@6.14.18"</code> next to a v3 lockfile got <code>OK</code>. The packageManager check compares the package manager name to the lockfile type, not the version.</li>
+          <li><strong>It does not run npm,</strong> so it cannot see the <code>old lockfile</code> warning or the npm 6 crash.</li>
+        </ul>
+        <p>For this problem, the guards are a pinned Node/npm version on every path, <code>devEngines</code> plus <code>engines</code>/<code>engine-strict</code>, and the one-line version check above. LockGate covers the <code>npm install</code>-in-CI part that keeps rewriting the file. Checkout is not live.</p>
+      </section>
+      <section class="cta-box" aria-label="LockGate">
+        <h2>Want the check in CI?</h2>
+        <p>The free <a href="https://github.com/ESS2292/lockgate-action">LockGate Lite GitHub Action</a> checks mixed or missing lockfiles and unfrozen CI installs. The full <strong>LockGate CLI</strong> also compares manifests to npm, Yarn, pnpm, and bun lockfiles and reads Dockerfiles, with a JSON report, locally or in any CI. Checkout is not live.</p>
+        <p><strong>$19 one-time</strong> &middot; Node 18+ &middot; zero runtime dependencies &middot; MIT source included. Checkout is not live.</p>
+        <p><a class="cta-link" href="../index.html#pricing">See LockGate &rarr;</a></p>
+      </section>
+      <section>
+        <h2>Related guides</h2>
+        <ul>
+          <li><a href="npm-ci-lockfile-out-of-sync.html">Why npm ci fails when the lockfile is out of sync</a></li>
+          <li><a href="docker-copy-package-lock-npm-ci.html">Copy the lockfile and run npm ci in Docker</a></li>
+          <li><a href="npm-ci-missing-package-lock-json.html">npm ci without package-lock.json: &ldquo;can only install with an existing package-lock.json&rdquo;</a></li>
+          <li><a href="npm-ci-cannot-find-module-rollup-linux-x64-gnu.html">Cannot find module @rollup/rollup-linux-x64-gnu after npm ci</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>
+      <nav class="family-nav" aria-label="Other tools in this family">
+        <span class="family-label">Also:</span>
+          <a href="https://ess2292.github.io/envgate/">EnvGate</a>
+          <a href="https://ess2292.github.io/runtimegate/">RuntimeGate</a>
+          <a href="https://ess2292.github.io/lockgate/" aria-current="page">LockGate</a>
+          <a href="https://ess2292.github.io/servicegate/">ServiceGate</a>
+      </nav>
+<div class="footer-row">
+        <div>LockGate 0.2.1 by Emilio Straubel · pre-launch pages, not indexed</div>
+        <div class="footer-links">
+          <a href="../index.html">Home</a>
+          <a href="index.html" aria-current="page">Guides</a>
+          <a href="../privacy.html">Privacy</a>
+          <a href="../terms.html">Terms</a>
+          <a href="https://github.com/ESS2292/lockgate-action">Lite Action</a>
+          <a href="https://github.com/ESS2292/lockgate-action/issues">Issues</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
